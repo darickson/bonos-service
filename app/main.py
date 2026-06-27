@@ -53,10 +53,29 @@ class ReclamarRequest(BaseModel):
     monto_base: float = Field(default=0, ge=0, description="Base para bonos por porcentaje")
 
 
-# TODO (alumno): implementar las rutas de salud que usará Kubernetes:
-#   - liveness: ¿el proceso está vivo? (respuesta simple).
-#   - readiness: ¿está listo para recibir tráfico? Debe verificar la BD.
-# Luego configurar livenessProbe/readinessProbe en el Deployment de EKS.
+import time as _time
+_START_TIME = _time.time()
+
+
+@app.get("/livez")
+def livez():
+    """Liveness: el proceso está vivo. No depende de la BD.
+    Si falla, Kubernetes reinicia el pod."""
+    return {"status": "alive", "uptime": _time.time() - _START_TIME}
+
+
+@app.get("/readyz")
+def readyz():
+    """Readiness: ¿listo para tráfico? Verifica la conexión a PostgreSQL.
+    200 si está lista, 503 si no. Si falla, Kubernetes saca el pod del
+    balanceo sin reiniciarlo."""
+    try:
+        with conexion() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        return {"status": "ready", "db": "up"}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail={"status": "not-ready", "db": "down", "error": str(exc)})
 
 
 @app.get("/api/bonos")
